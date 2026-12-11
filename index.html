@@ -41,6 +41,8 @@
   .field input[readonly] { color:var(--accent); font-family:'DM Mono','Noto Sans Devanagari',monospace; font-size:13px; cursor:not-allowed; opacity:.8; }
   .field-hint { font-size:11px; color:var(--muted); margin-top:3px; }
 
+  .mini-btn { margin-left:6px; padding:2px 9px; border:1px solid var(--border); border-radius:100px; background:transparent; color:var(--accent); font-size:10px; font-weight:600; cursor:pointer; text-transform:none; letter-spacing:0; font-family:inherit; }
+  .mini-btn:hover { border-color:var(--accent); }
   .lang-toggle { position:absolute; top:18px; right:0; display:flex; background:var(--surface2); border:1px solid var(--border); border-radius:100px; padding:3px; gap:2px; z-index:5; }
   .lang-toggle button { border:none; background:transparent; color:var(--muted); font-family:'DM Sans','Noto Sans Devanagari',sans-serif; font-size:13px; font-weight:600; padding:7px 16px; border-radius:100px; cursor:pointer; transition:all .2s; }
   @media(max-width:640px){ .lang-toggle { position:static; width:max-content; margin-bottom:16px; } }
@@ -171,7 +173,7 @@
         <div class="field">
           <label>Retirement Date</label>
           <input type="text" id="retirementDate" readonly placeholder="Auto-computed (age 60)">
-          <span class="field-hint">Retirement at age 60 as per UGC norms</span>
+          <span class="field-hint">Retires on the last day of the month of turning 60 (born on the 1st: previous month-end)</span>
         </div>
         <div class="field">
           <label>Total Service (Years)</label>
@@ -199,6 +201,8 @@
           <input type="number" id="profPromoYrs" value="15" min="1" max="40">
           <span class="field-hint">Default 15 yrs from joining · Editable</span>
         </div>
+        <div class="field"><label>Current Basic Pay (₹) – optional</label><input type="number" id="currentBasic" min="0" placeholder="As per latest pay slip"><span class="field-hint">If filled, future pay is projected from this figure instead of from joining</span></div>
+        <div class="field"><label>Annual Increment Date</label><select id="incMonth"><option value="7" selected>1 July</option><option value="1">1 January</option></select><span class="field-hint">An increment falling after your retirement date is not counted</span></div>
       </div>
       <div style="margin-top:20px;">
         <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px;">
@@ -222,13 +226,19 @@
 
     <div class="card">
       <div class="card-title"><span class="icon">📋</span> Future Pay Commission Multipliers</div>
-      <p class="card-desc">Estimated fitment factors for future pay commissions (8th CPC 2026, 9th CPC 2036, etc.).</p>
+      <p class="card-desc">Estimated fitment factors for future pay commissions (8th CPC expected ~2028, 9th ~2038, etc.). The 8th CPC is not implemented yet; a commission dated after your retirement is ignored.</p>
       <div class="form-grid cols-3">
-        <div class="field"><label>8th CPC Year</label><input type="number" id="cpc8year" value="2026"></div>
+        <div class="field"><label>Consider Future Pay Commissions?</label>
+          <select id="cpcMaster" onchange="syncCpcToggles()"><option value="yes" selected>Yes – apply the commissions selected below</option><option value="no">No – ignore all future commissions</option></select>
+          <span class="field-hint">If No, basic stays on the 7th CPC scale and DA keeps growing without any reset</span></div>
+        <div class="field"><label>Include 8th CPC?</label><select id="cpc8on" onchange="syncCpcToggles()"><option value="yes" selected>Yes</option><option value="no">No</option></select><span class="field-hint">Applied only if its year falls within your service</span></div>
+        <div class="field"><label>8th CPC Year</label><input type="number" id="cpc8year" value="2028"></div>
         <div class="field"><label>8th CPC Fitment Factor</label><input type="number" id="cpc8factor" value="1.92" step="0.01"><span class="field-hint">Expected ~1.92×</span></div>
-        <div class="field"><label>9th CPC Year</label><input type="number" id="cpc9year" value="2036"></div>
+        <div class="field"><label>Include 9th CPC?</label><select id="cpc9on" onchange="syncCpcToggles()"><option value="yes" selected>Yes</option><option value="no">No</option></select></div>
+        <div class="field"><label>9th CPC Year</label><input type="number" id="cpc9year" value="2038"></div>
         <div class="field"><label>9th CPC Fitment Factor</label><input type="number" id="cpc9factor" value="1.92" step="0.01"></div>
-        <div class="field"><label>10th CPC Year</label><input type="number" id="cpc10year" value="2046"></div>
+        <div class="field"><label>Include 10th CPC?</label><select id="cpc10on" onchange="syncCpcToggles()"><option value="yes" selected>Yes</option><option value="no">No</option></select></div>
+        <div class="field"><label>10th CPC Year</label><input type="number" id="cpc10year" value="2048"></div>
         <div class="field"><label>10th CPC Fitment Factor</label><input type="number" id="cpc10factor" value="1.92" step="0.01"></div>
       </div>
     </div>
@@ -277,12 +287,13 @@
       <div class="card-title"><span class="icon">📊</span> Dearness Allowance &amp; Assumptions</div>
       <p class="card-desc">DA growth rate used between pay commissions for gross pay &amp; pension calculations.</p>
       <div class="form-grid">
-        <div class="field"><label>DA Growth Rate (% per year)</label><input type="number" id="daGrowth" value="4" step="0.5" onchange="computeDerived()"><span class="field-hint">DA resets to 0 after each Pay Commission, then grows at this rate</span></div>
+        <div class="field"><label>DA Growth Rate (% per year)</label><input type="number" id="daGrowth" value="6" step="0.5" onchange="computeDerived()"><span class="field-hint">DA resets to 0 after each Pay Commission, then grows at this rate</span></div>
         <div class="field">
-          <label>DA at Retirement (%) <span style="color:var(--accent);font-size:10px;font-weight:700;">EDITABLE</span></label>
-          <input type="number" id="daAtRetirement" placeholder="Auto-computed — override if needed" step="1" min="0" max="500" style="color:var(--accent3);">
-          <span class="field-hint">Auto-filled based on last CPC reset + growth. You can manually override this.</span>
+          <label>DA at Retirement (%) <span style="color:var(--accent);font-size:10px;font-weight:700;">EDITABLE</span> <button type="button" class="mini-btn" onclick="resetDaAuto()">↺ Reset to auto</button></label>
+          <input type="number" id="daAtRetirement" placeholder="Auto-computed — override if needed" step="any" min="0" inputmode="decimal" style="color:var(--accent3);">
+          <span class="field-hint">Auto-filled from the last pay-commission reset + growth. Type any value to override it; clear the box or tap Reset to go back to auto.</span>
         </div>
+        <div class="field"><label>Gratuity Ceiling (₹)</label><input type="number" id="gratuityCap" value="2500000" step="100000" min="0"><span class="field-hint">Central govt: ₹25 lakh (from 1 Jan 2024). State / aided colleges: enter the ceiling in your rules.</span></div>
         <div class="field"><label>Inflation Rate for PV (% p.a.)</label><input type="number" id="inflationRate" value="6" step="0.5" min="1" max="20"><span class="field-hint">Used to discount future values to today's money</span></div>
       </div>
     </div>
@@ -321,7 +332,7 @@
         <div class="metric"><div class="metric-label">Projected Total Corpus</div><div class="metric-value highlight-nps" id="npsTotalCorpus">—</div><div class="metric-sub">At retirement</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvNpsCorpus">—</span></div></div>
         <div class="metric"><div class="metric-label">Lump Sum (60% withdrawal)</div><div class="metric-value" id="npsLumpsum">—</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvNpsLumpsum">—</span></div></div>
         <div class="metric"><div class="metric-label">Monthly Pension (Annuity + FD Interest)</div><div class="metric-value highlight-nps" id="npsMonthlyPension">—</div><div class="metric-sub" id="npsAnnuityNote">—</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvNpsPension">—</span>/mo</div></div>
-        <div class="metric"><div class="metric-label">Gratuity</div><div class="metric-value" id="npsGratuity">—</div><div class="metric-sub">Max ₹20 lakh (7th CPC)</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvNpsGratuity">—</span></div></div>
+        <div class="metric"><div class="metric-label">Gratuity</div><div class="metric-value" id="npsGratuity">—</div><div class="metric-sub">¼ × (Basic+DA) × completed half-years (capped)</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvNpsGratuity">—</span></div></div>
       </div>
       <div class="scheme-card ups">
         <div class="scheme-label">Unified Pension Scheme</div>
@@ -330,7 +341,7 @@
         <div class="metric"><div class="metric-label">Pension incl. Dearness Relief (at retirement)</div><div class="metric-value highlight-ups" id="upsPensionDR">—</div><div class="metric-sub">Pension + DR @ estimated DA %</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvUpsPensionDR">—</span>/mo</div></div>
         <div class="metric"><div class="metric-label">Family Pension</div><div class="metric-value" style="font-size:16px;" id="upsFamily">—</div><div class="metric-sub">60% of pension drawn at time of death + dearness relief</div></div>
         <div class="metric"><div class="metric-label">Lump Sum at Retirement</div><div class="metric-value" id="upsLumpsum">—</div><div class="metric-sub">1/10 of (Basic+DA) per 6m block</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvUpsLumpsum">—</span></div></div>
-        <div class="metric"><div class="metric-label">Gratuity</div><div class="metric-value" id="upsGratuity">—</div><div class="metric-sub">15/26 × Basic × Service (capped)</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvUpsGratuity">—</span></div></div>
+        <div class="metric"><div class="metric-label">Gratuity</div><div class="metric-value" id="upsGratuity">—</div><div class="metric-sub">¼ × (Basic+DA) × completed half-years (capped)</div><div class="pv-badge"><span class="pv-lbl">PV Today →</span><span id="pvUpsGratuity">—</span></div></div>
         <div class="metric"><div class="metric-label">DA-linked Inflation Protection</div><div class="metric-value" style="font-size:16px;color:var(--accent3);">✓ Yes</div><div class="metric-sub">Pension rises with DA revisions</div></div>
       </div>
 
@@ -421,6 +432,37 @@
 <script>
 const UGC_PAY = { asst: 57700, assoc: 131400, prof: 144200 };
 const INCR = 0.03;
+// Which future pay commissions are switched on (master switch + individual switch)
+function cpcOn(n) {
+  const master = document.getElementById('cpcMaster');
+  const one    = document.getElementById('cpc' + n + 'on');
+  return (!master || master.value === 'yes') && (!one || one.value === 'yes');
+}
+function syncCpcToggles() {
+  const masterOn = document.getElementById('cpcMaster').value === 'yes';
+  [8, 9, 10].forEach(n => {
+    const sel = document.getElementById('cpc' + n + 'on');
+    sel.disabled = !masterOn;
+    const on = cpcOn(n);
+    ['cpc' + n + 'year', 'cpc' + n + 'factor'].forEach(id => {
+      const el = document.getElementById(id);
+      el.disabled = !on;
+      el.closest('.field').style.opacity = on ? '1' : '.45';
+    });
+    sel.closest('.field').style.opacity = masterOn ? '1' : '.45';
+  });
+  computeDerived();
+}
+function resetDaAuto() {
+  const f = document.getElementById('daAtRetirement');
+  delete f.dataset.manuallyEdited;
+  f.value = '';
+  computeDerived();
+}
+function retirementFromDob(dobD) {
+  const y = dobD.getFullYear() + 60, m = dobD.getMonth();
+  return dobD.getDate() === 1 ? new Date(y, m, 0) : new Date(y, m + 1, 0);
+}
 let charts = {};
 
 // ═════════ LANGUAGE (मराठी / English) ═════════
@@ -439,7 +481,7 @@ function evl(lb) {
   const r = lb.match(/^(\d+)th Pay Commission$/);
   return r ? r[1] + ' वा वेतन आयोग' : lb;
 }
-const MR_DICT = {"UGC 7th Pay Commission · NPS vs UPS vs RNPS": "UGC 7 वा वेतन आयोग · NPS विरुद्ध UPS विरुद्ध RNPS", "Higher Education": "उच्च शिक्षण", "Pension Calculator": "पेन्शन कॅल्क्युलेटर", "Comprehensive retirement planning for university lecturers, assistant professors, associate professors & professors under UGC pay scales.": "UGC वेतनश्रेणीतील सहायक प्राध्यापक, सहयोगी प्राध्यापक आणि प्राध्यापकांसाठी सर्वसमावेशक सेवानिवृत्ती नियोजन.", "Personal & Service Details": "वैयक्तिक व सेवेचा तपशील", "Enter your basic information to compute service duration and retirement timeline.": "सेवा कालावधी व सेवानिवृत्तीची वेळरेषा काढण्यासाठी मूलभूत माहिती भरा.", "Date of Joining Service": "सेवेत रुजू होण्याची तारीख", "Date of Birth": "जन्मतारीख", "Retirement Date": "सेवानिवृत्तीची तारीख", "Auto-computed (age 60)": "आपोआप मोजले जाते (वय 60)", "Retirement at age 60 as per UGC norms": "UGC नियमांनुसार वयाच्या 60 व्या वर्षी सेवानिवृत्ती", "Total Service (Years)": "एकूण सेवा (वर्षे)", "Auto-computed": "आपोआप मोजले जाते", "Pay Scale Configuration": "वेतनश्रेणी सेटिंग्ज", "If joined before July 1 2016, 6th CPC grade pay is used first; 7th CPC applied automatically from July 2016. Both promotion years counted from date of joining.": "1 जुलै 2016 पूर्वी रुजू झाले असल्यास आधी 6 व्या वेतन आयोगातील ग्रेड पे वापरला जातो; जुलै 2016 पासून 7 वा वेतन आयोग आपोआप लागू होतो. दोन्ही पदोन्नतींची वर्षे रुजू होण्याच्या तारखेपासून मोजली जातात.", "Starting Basic Pay (₹)": "सुरुवातीचे मूळ वेतन (₹)", "Assoc. Prof. After (Years from Joining)": "सहयोगी प्राध्यापक पदोन्नती (रुजू झाल्यापासून वर्षे)", "Default 12 yrs · Editable": "डीफॉल्ट 12 वर्षे · बदलता येते", "Professor After (Years from Joining)": "प्राध्यापक पदोन्नती (रुजू झाल्यापासून वर्षे)", "Default 15 yrs from joining · Editable": "रुजू झाल्यापासून डीफॉल्ट 15 वर्षे · बदलता येते", "6th CPC (Pre July 2016) — Grade Pay + Basic": "6 वा वेतन आयोग (जुलै 2016 पूर्वी) — ग्रेड पे + मूळ वेतन", "Asst. Professor": "सहायक प्राध्यापक", "Assoc. Professor": "सहयोगी प्राध्यापक", "Professor": "प्राध्यापक", "₹15,600 + GP ₹6,000": "₹15,600 + ग्रेड पे ₹6,000", "PB-3 · Basic ~₹21,600": "PB-3 · मूळ वेतन ~₹21,600", "₹37,400 + GP ₹9,000": "₹37,400 + ग्रेड पे ₹9,000", "PB-4 · Basic ~₹46,400": "PB-4 · मूळ वेतन ~₹46,400", "₹37,400 + GP ₹10,000": "₹37,400 + ग्रेड पे ₹10,000", "PB-4 · Basic ~₹47,400": "PB-4 · मूळ वेतन ~₹47,400", "7th CPC (From July 1, 2016) — Pay Matrix": "7 वा वेतन आयोग (1 जुलै 2016 पासून) — वेतन मॅट्रिक्स", "Level 10": "स्तर 10", "Level 13A": "स्तर 13A", "Level 14": "स्तर 14", "Future Pay Commission Multipliers": "भविष्यातील वेतन आयोग गुणक", "Estimated fitment factors for future pay commissions (8th CPC 2026, 9th CPC 2036, etc.).": "भविष्यातील वेतन आयोगांसाठी अंदाजित फिटमेंट फॅक्टर (8 वा आयोग 2026, 9 वा आयोग 2036 इ.).", "8th CPC Year": "8 व्या आयोगाचे वर्ष", "8th CPC Fitment Factor": "8 व्या आयोगाचा फिटमेंट फॅक्टर", "Expected ~1.92×": "अपेक्षित ~1.92×", "9th CPC Year": "9 व्या आयोगाचे वर्ष", "9th CPC Fitment Factor": "9 व्या आयोगाचा फिटमेंट फॅक्टर", "10th CPC Year": "10 व्या आयोगाचे वर्ष", "10th CPC Fitment Factor": "10 व्या आयोगाचा फिटमेंट फॅक्टर", "NPS Configuration": "NPS सेटिंग्ज", "Employer contribution was": "नियोक्ता (शासन) अंशदान मार्च 2019 पर्यंत", "until March 2019, then raised to": "होते, नंतर 1 एप्रिल 2019 पासून", "from April 1, 2019. The calculator applies the correct rate automatically based on year.": "करण्यात आले. कॅल्क्युलेटर वर्षानुसार योग्य दर आपोआप लागू करतो.", "Present NPS Corpus (₹)": "सध्याचा NPS कॉर्पस (₹)", "Current accumulated corpus": "आतापर्यंत जमा झालेला कॉर्पस", "Expected NPS Return (% p.a.)": "अपेक्षित NPS परतावा (% वार्षिक)", "Historical avg ~9–10%": "ऐतिहासिक सरासरी ~9–10%", "Employee Contribution (%)": "कर्मचारी अंशदान (%)", "10% of Basic + DA (fixed)": "मूळ वेतन + DA च्या 10% (निश्चित)", "Employer % (pre Apr 2019)": "नियोक्ता % (एप्रिल 2019 पूर्वी)", "Was 10% before April 1, 2019": "1 एप्रिल 2019 पूर्वी 10% होते", "Employer % (from Apr 2019)": "नियोक्ता % (एप्रिल 2019 पासून)", "Raised to 14% from April 1, 2019": "1 एप्रिल 2019 पासून 14% करण्यात आले", "Annuity Rate (% p.a.)": "ॲन्युइटी दर (% वार्षिक)", "Corpus → pension conversion": "कॉर्पस → पेन्शन रूपांतर", "Annuity Purchase %": "ॲन्युइटी खरेदी %", "Min 40% must be annuitised": "किमान 40% रकमेची ॲन्युइटी घेणे बंधनकारक", "Invest Lump Sum in FD?": "एकरकमी रक्कम FD मध्ये गुंतवायची का?", "Yes – add FD interest to pension": "होय – FD व्याज पेन्शनमध्ये जोडा", "No – ignore lump sum income": "नाही – एकरकमी रकमेचे उत्पन्न वगळा", "Lump sum (100% − annuity %) placed in Fixed Deposit": "एकरकमी रक्कम (100% − ॲन्युइटी %) मुदत ठेवीत (FD) गुंतवली जाते", "FD Interest Rate (% p.a.)": "FD व्याजदर (% वार्षिक)", "Monthly interest is added to NPS pension (principal stays intact)": "मासिक व्याज NPS पेन्शनमध्ये जोडले जाते (मुद्दल कायम राहते)", "Dearness Allowance & Assumptions": "महागाई भत्ता (DA) व गृहीतके", "DA growth rate used between pay commissions for gross pay & pension calculations.": "एकूण वेतन व पेन्शन गणनेसाठी वेतन आयोगांदरम्यान वापरलेला DA वाढीचा दर.", "DA Growth Rate (% per year)": "DA वाढीचा दर (% प्रतिवर्ष)", "DA resets to 0 after each Pay Commission, then grows at this rate": "प्रत्येक वेतन आयोगानंतर DA शून्य होतो, नंतर या दराने वाढतो", "DA at Retirement (%)": "सेवानिवृत्तीच्या वेळी DA (%)", "EDITABLE": "बदलता येते", "Auto-computed — override if needed": "आपोआप मोजले जाते — हवे असल्यास बदला", "Auto-filled based on last CPC reset + growth. You can manually override this.": "शेवटच्या आयोगानंतरच्या शून्यीकरण + वाढीवरून आपोआप भरले जाते. हवे असल्यास तुम्ही हे स्वतः बदलू शकता.", "Inflation Rate for PV (% p.a.)": "वर्तमान मूल्यासाठी महागाई दर (% वार्षिक)", "Used to discount future values to today's money": "भविष्यातील रकमा आजच्या मूल्यात आणण्यासाठी वापरला जातो", "⚡ Calculate Pension Benefits": "⚡ पेन्शन लाभ मोजा", "Pension Analysis Report": "पेन्शन विश्लेषण अहवाल", "Based on UGC Pay Commission & projected career trajectory": "UGC वेतन आयोग व अपेक्षित सेवा-प्रवासावर आधारित", "💡 Present Value Decoder — What Future Money Means in Today's Rupees": "💡 वर्तमान मूल्य (Present Value) — भविष्यातील रक्कम आजच्या रुपयांत किती?", "National Pension System": "राष्ट्रीय पेन्शन प्रणाली (NPS)", "NPS Benefit": "NPS लाभ", "Projected Total Corpus": "अंदाजित एकूण कॉर्पस", "At retirement": "सेवानिवृत्तीच्या वेळी", "PV Today →": "आजचे मूल्य →", "Lump Sum (60% withdrawal)": "एकरकमी रक्कम (60% काढता येणारी)", "Monthly Pension (Annuity + FD Interest)": "मासिक पेन्शन (ॲन्युइटी + FD व्याज)", "/mo": "/महिना", "Gratuity": "उपदान (ग्रॅच्युइटी)", "Max ₹20 lakh (7th CPC)": "कमाल ₹20 लाख (7 वा वेतन आयोग)", "Unified Pension Scheme": "एकीकृत पेन्शन योजना (UPS)", "UPS Benefit": "UPS लाभ", "Monthly Pension": "मासिक पेन्शन", "50% of last 12-month avg basic": "शेवटच्या 12 महिन्यांच्या सरासरी मूळ वेतनाच्या 50%", "Lump Sum at Retirement": "सेवानिवृत्तीच्या वेळी एकरकमी रक्कम", "1/10 of (Basic+DA) per 6m block": "प्रत्येक 6 महिन्यांसाठी (मूळ वेतन+DA) चा 1/10", "15/26 × Basic × Service (capped)": "15/26 × मूळ वेतन × सेवा वर्षे (कमाल मर्यादेसह)", "DA-linked Inflation Protection": "DA शी जोडलेले महागाई संरक्षण", "✓ Yes": "✓ होय", "Pension rises with DA revisions": "DA सुधारणांबरोबर पेन्शन वाढते", "Maharashtra Govt · Revised NPS": "महाराष्ट्र शासन · सुधारित NPS", "RNPS Benefit": "RNPS लाभ", "Assured Monthly Pension": "निश्चित मासिक पेन्शन", "Pension incl. Dearness Relief (at retirement)": "महागाई सवलतीसह पेन्शन (सेवानिवृत्तीच्या वेळी)", "Pension + DR @ estimated DA %": "पेन्शन + महागाई सवलत (अंदाजित DA % प्रमाणे)", "NPS Corpus Treatment": "NPS कॉर्पसची विभागणी", "60% deposited with Govt · 40% annuity (adjusted against pension) · no NPS lump sum": "60% शासनाकडे जमा · 40% ॲन्युइटी (पेन्शनमधून समायोजित) · NPS ची एकरकमी रक्कम नाही", "Retirement gratuity applies under RNPS": "RNPS अंतर्गत सेवानिवृत्ती उपदान लागू", "Family Pension": "कुटुंब निवृत्तीवेतन", "60% of admissible pension + dearness relief": "देय पेन्शनच्या 60% + महागाई सवलत", "📊 Visual Comparison": "📊 आलेखाद्वारे तुलना", "Lump Sum & Corpus": "एकरकमी रक्कम व कॉर्पस", "Pay Growth": "वेतन वाढ", "Cumulative (20 yrs)": "एकत्रित (20 वर्षे)", "Nominal vs Real Value": "नाममात्र विरुद्ध वास्तविक मूल्य", "NPS pension remains fixed; UPS pension grows annually with DA hikes.": "NPS पेन्शन स्थिर राहते; UPS पेन्शन DA वाढीबरोबर दरवर्षी वाढते.", "Nominal = future rupee amount · Real (PV) = equivalent purchasing power in today's rupees · Inflation-discounted using your entered rate.": "नाममात्र = भविष्यातील रुपयांतील रक्कम · वास्तविक (PV) = आजच्या रुपयांतील क्रयशक्ती · तुम्ही दिलेल्या महागाई दराने कमी केलेले मूल्य.", "Career & Pay Timeline": "सेवा व वेतन वेळरेषा", "Pay Progression Details": "वेतन प्रगतीचा तपशील", "Year": "वर्ष", "Event": "घटना", "Designation": "पदनाम", "Basic Pay (₹)": "मूळ वेतन (₹)", "Gross Pay (₹)": "एकूण वेतन (₹)", "Key Insights & Recommendations": "महत्त्वाचे निष्कर्ष व शिफारसी", "Disclaimer:": "अस्वीकरण:", "Projections are based on assumptions about future pay commissions, DA rates, and NPS returns. Actual benefits may vary. Future CPC fitment factors are estimated, not officially announced. Professor promotion is applied after completing specified years from joining, per UGC CAS norms. NPS corpus is market-linked. UPS availability depends on institution adoption. Consult your institution's finance cell and a certified financial advisor for official figures.": "भविष्यातील वेतन आयोग, DA दर आणि NPS परतावा याबाबतच्या गृहीतकांवर हे अंदाज आधारित आहेत. प्रत्यक्ष लाभ वेगळे असू शकतात. भविष्यातील आयोगांचे फिटमेंट फॅक्टर अंदाजित आहेत, अधिकृतपणे जाहीर झालेले नाहीत. UGC CAS नियमांनुसार, रुजू झाल्यापासून ठरावीक वर्षे पूर्ण झाल्यावर प्राध्यापक पदोन्नती गृहीत धरली आहे. NPS कॉर्पस बाजाराशी निगडित आहे. UPS ची उपलब्धता संस्थेने ती स्वीकारण्यावर अवलंबून आहे. अधिकृत आकडेवारीसाठी तुमच्या संस्थेच्या वित्त विभागाचा व प्रमाणित आर्थिक सल्लागाराचा सल्ला घ्या.", "← Recalculate": "← पुन्हा मोजा", "Higher Education Pension Calculator · UGC Pay Commission Reference Tool · 2025": "उच्च शिक्षण पेन्शन कॅल्क्युलेटर · UGC वेतन आयोग संदर्भ साधन · 2025", "UPS Option & Contribution Rates": "UPS पर्याय व अंशदान दर", "If you opt for UPS, the government contribution changes from the opt-in month. Enter the month you opt for UPS; before that date NPS rates apply.": "UPS निवडल्यास शासनाचे अंशदान निवडीच्या महिन्यापासून बदलते. UPS कोणत्या महिन्यापासून निवडता ते भरा; त्या तारखेपूर्वी NPS चे दर लागू राहतात.", "UPS Opt-in Date": "UPS निवडण्याची तारीख", "UPS contribution rates apply from this month. Default 1 April 2025 (or joining date if later).": "UPS चे अंशदान दर या महिन्यापासून लागू. डीफॉल्ट 1 एप्रिल 2025 (किंवा रुजू होण्याची तारीख, जी नंतर असेल ती).", "UPS Govt Contribution – Your Account (%)": "UPS शासन अंशदान – तुमच्या खात्यात (%)", "Credited to your individual corpus (matches your 10%)": "तुमच्या वैयक्तिक कॉर्पसमध्ये जमा (तुमच्या 10% इतके)", "UPS Govt Contribution – Common Pool (%)": "UPS शासन अंशदान – सामायिक पूल (%)", "Paid to the pool corpus – not credited to you": "पूल कॉर्पसमध्ये जमा – तुमच्या खात्यात नाही", "Particulars": "तपशील", "UPS (Central)": "UPS (केंद्र)", "Maharashtra RNPS / NPS": "महाराष्ट्र RNPS / NPS", "Employee contribution": "कर्मचारी अंशदान", "Government contribution": "शासन अंशदान", "Total contribution": "एकूण अंशदान", "Govt contribution to individual pension account": "वैयक्तिक पेन्शन खात्यात शासन अंशदान", "Additional govt contribution to common pool": "सामायिक पूलमध्ये अतिरिक्त शासन अंशदान", "Individual Corpus at Retirement (UPS)": "सेवानिवृत्तीच्या वेळी वैयक्तिक कॉर्पस (UPS)", "Govt Contribution to Common Pool": "सामायिक पूलमध्ये शासनाचे अंशदान", "Total paid by Govt into the pool corpus — not credited to you; it funds the assured pension": "शासनाने पूल कॉर्पसमध्ये भरलेली एकूण रक्कम — तुमच्या खात्यात जमा नाही; ती निश्चित पेन्शनसाठी वापरली जाते", "60% of pension drawn at time of death + dearness relief": "मृत्यूच्या वेळी मिळत असलेल्या पेन्शनच्या 60% + महागाई सवलत"};
+const MR_DICT = {"UGC 7th Pay Commission · NPS vs UPS vs RNPS": "UGC 7 वा वेतन आयोग · NPS विरुद्ध UPS विरुद्ध RNPS", "Higher Education": "उच्च शिक्षण", "Pension Calculator": "पेन्शन कॅल्क्युलेटर", "Comprehensive retirement planning for university lecturers, assistant professors, associate professors & professors under UGC pay scales.": "UGC वेतनश्रेणीतील सहायक प्राध्यापक, सहयोगी प्राध्यापक आणि प्राध्यापकांसाठी सर्वसमावेशक सेवानिवृत्ती नियोजन.", "Personal & Service Details": "वैयक्तिक व सेवेचा तपशील", "Enter your basic information to compute service duration and retirement timeline.": "सेवा कालावधी व सेवानिवृत्तीची वेळरेषा काढण्यासाठी मूलभूत माहिती भरा.", "Date of Joining Service": "सेवेत रुजू होण्याची तारीख", "Date of Birth": "जन्मतारीख", "Retirement Date": "सेवानिवृत्तीची तारीख", "Auto-computed (age 60)": "आपोआप मोजले जाते (वय 60)", "Retirement at age 60 as per UGC norms": "UGC नियमांनुसार वयाच्या 60 व्या वर्षी सेवानिवृत्ती", "Total Service (Years)": "एकूण सेवा (वर्षे)", "Auto-computed": "आपोआप मोजले जाते", "Pay Scale Configuration": "वेतनश्रेणी सेटिंग्ज", "If joined before July 1 2016, 6th CPC grade pay is used first; 7th CPC applied automatically from July 2016. Both promotion years counted from date of joining.": "1 जुलै 2016 पूर्वी रुजू झाले असल्यास आधी 6 व्या वेतन आयोगातील ग्रेड पे वापरला जातो; जुलै 2016 पासून 7 वा वेतन आयोग आपोआप लागू होतो. दोन्ही पदोन्नतींची वर्षे रुजू होण्याच्या तारखेपासून मोजली जातात.", "Starting Basic Pay (₹)": "सुरुवातीचे मूळ वेतन (₹)", "Assoc. Prof. After (Years from Joining)": "सहयोगी प्राध्यापक पदोन्नती (रुजू झाल्यापासून वर्षे)", "Default 12 yrs · Editable": "डीफॉल्ट 12 वर्षे · बदलता येते", "Professor After (Years from Joining)": "प्राध्यापक पदोन्नती (रुजू झाल्यापासून वर्षे)", "Default 15 yrs from joining · Editable": "रुजू झाल्यापासून डीफॉल्ट 15 वर्षे · बदलता येते", "6th CPC (Pre July 2016) — Grade Pay + Basic": "6 वा वेतन आयोग (जुलै 2016 पूर्वी) — ग्रेड पे + मूळ वेतन", "Asst. Professor": "सहायक प्राध्यापक", "Assoc. Professor": "सहयोगी प्राध्यापक", "Professor": "प्राध्यापक", "₹15,600 + GP ₹6,000": "₹15,600 + ग्रेड पे ₹6,000", "PB-3 · Basic ~₹21,600": "PB-3 · मूळ वेतन ~₹21,600", "₹37,400 + GP ₹9,000": "₹37,400 + ग्रेड पे ₹9,000", "PB-4 · Basic ~₹46,400": "PB-4 · मूळ वेतन ~₹46,400", "₹37,400 + GP ₹10,000": "₹37,400 + ग्रेड पे ₹10,000", "PB-4 · Basic ~₹47,400": "PB-4 · मूळ वेतन ~₹47,400", "7th CPC (From July 1, 2016) — Pay Matrix": "7 वा वेतन आयोग (1 जुलै 2016 पासून) — वेतन मॅट्रिक्स", "Level 10": "स्तर 10", "Level 13A": "स्तर 13A", "Level 14": "स्तर 14", "Future Pay Commission Multipliers": "भविष्यातील वेतन आयोग गुणक", "Estimated fitment factors for future pay commissions (8th CPC 2026, 9th CPC 2036, etc.).": "भविष्यातील वेतन आयोगांसाठी अंदाजित फिटमेंट फॅक्टर (8 वा आयोग 2026, 9 वा आयोग 2036 इ.).", "8th CPC Year": "8 व्या आयोगाचे वर्ष", "8th CPC Fitment Factor": "8 व्या आयोगाचा फिटमेंट फॅक्टर", "Expected ~1.92×": "अपेक्षित ~1.92×", "9th CPC Year": "9 व्या आयोगाचे वर्ष", "9th CPC Fitment Factor": "9 व्या आयोगाचा फिटमेंट फॅक्टर", "10th CPC Year": "10 व्या आयोगाचे वर्ष", "10th CPC Fitment Factor": "10 व्या आयोगाचा फिटमेंट फॅक्टर", "NPS Configuration": "NPS सेटिंग्ज", "Employer contribution was": "नियोक्ता (शासन) अंशदान मार्च 2019 पर्यंत", "until March 2019, then raised to": "होते, नंतर 1 एप्रिल 2019 पासून", "from April 1, 2019. The calculator applies the correct rate automatically based on year.": "करण्यात आले. कॅल्क्युलेटर वर्षानुसार योग्य दर आपोआप लागू करतो.", "Present NPS Corpus (₹)": "सध्याचा NPS कॉर्पस (₹)", "Current accumulated corpus": "आतापर्यंत जमा झालेला कॉर्पस", "Expected NPS Return (% p.a.)": "अपेक्षित NPS परतावा (% वार्षिक)", "Historical avg ~9–10%": "ऐतिहासिक सरासरी ~9–10%", "Employee Contribution (%)": "कर्मचारी अंशदान (%)", "10% of Basic + DA (fixed)": "मूळ वेतन + DA च्या 10% (निश्चित)", "Employer % (pre Apr 2019)": "नियोक्ता % (एप्रिल 2019 पूर्वी)", "Was 10% before April 1, 2019": "1 एप्रिल 2019 पूर्वी 10% होते", "Employer % (from Apr 2019)": "नियोक्ता % (एप्रिल 2019 पासून)", "Raised to 14% from April 1, 2019": "1 एप्रिल 2019 पासून 14% करण्यात आले", "Annuity Rate (% p.a.)": "ॲन्युइटी दर (% वार्षिक)", "Corpus → pension conversion": "कॉर्पस → पेन्शन रूपांतर", "Annuity Purchase %": "ॲन्युइटी खरेदी %", "Min 40% must be annuitised": "किमान 40% रकमेची ॲन्युइटी घेणे बंधनकारक", "Invest Lump Sum in FD?": "एकरकमी रक्कम FD मध्ये गुंतवायची का?", "Yes – add FD interest to pension": "होय – FD व्याज पेन्शनमध्ये जोडा", "No – ignore lump sum income": "नाही – एकरकमी रकमेचे उत्पन्न वगळा", "Lump sum (100% − annuity %) placed in Fixed Deposit": "एकरकमी रक्कम (100% − ॲन्युइटी %) मुदत ठेवीत (FD) गुंतवली जाते", "FD Interest Rate (% p.a.)": "FD व्याजदर (% वार्षिक)", "Monthly interest is added to NPS pension (principal stays intact)": "मासिक व्याज NPS पेन्शनमध्ये जोडले जाते (मुद्दल कायम राहते)", "Dearness Allowance & Assumptions": "महागाई भत्ता (DA) व गृहीतके", "DA growth rate used between pay commissions for gross pay & pension calculations.": "एकूण वेतन व पेन्शन गणनेसाठी वेतन आयोगांदरम्यान वापरलेला DA वाढीचा दर.", "DA Growth Rate (% per year)": "DA वाढीचा दर (% प्रतिवर्ष)", "DA resets to 0 after each Pay Commission, then grows at this rate": "प्रत्येक वेतन आयोगानंतर DA शून्य होतो, नंतर या दराने वाढतो", "DA at Retirement (%)": "सेवानिवृत्तीच्या वेळी DA (%)", "EDITABLE": "बदलता येते", "Auto-computed — override if needed": "आपोआप मोजले जाते — हवे असल्यास बदला", "Auto-filled based on last CPC reset + growth. You can manually override this.": "शेवटच्या आयोगानंतरच्या शून्यीकरण + वाढीवरून आपोआप भरले जाते. हवे असल्यास तुम्ही हे स्वतः बदलू शकता.", "Inflation Rate for PV (% p.a.)": "वर्तमान मूल्यासाठी महागाई दर (% वार्षिक)", "Used to discount future values to today's money": "भविष्यातील रकमा आजच्या मूल्यात आणण्यासाठी वापरला जातो", "⚡ Calculate Pension Benefits": "⚡ पेन्शन लाभ मोजा", "Pension Analysis Report": "पेन्शन विश्लेषण अहवाल", "Based on UGC Pay Commission & projected career trajectory": "UGC वेतन आयोग व अपेक्षित सेवा-प्रवासावर आधारित", "💡 Present Value Decoder — What Future Money Means in Today's Rupees": "💡 वर्तमान मूल्य (Present Value) — भविष्यातील रक्कम आजच्या रुपयांत किती?", "National Pension System": "राष्ट्रीय पेन्शन प्रणाली (NPS)", "NPS Benefit": "NPS लाभ", "Projected Total Corpus": "अंदाजित एकूण कॉर्पस", "At retirement": "सेवानिवृत्तीच्या वेळी", "PV Today →": "आजचे मूल्य →", "Lump Sum (60% withdrawal)": "एकरकमी रक्कम (60% काढता येणारी)", "Monthly Pension (Annuity + FD Interest)": "मासिक पेन्शन (ॲन्युइटी + FD व्याज)", "/mo": "/महिना", "Gratuity": "उपदान (ग्रॅच्युइटी)", "Max ₹20 lakh (7th CPC)": "कमाल ₹20 लाख (7 वा वेतन आयोग)", "Unified Pension Scheme": "एकीकृत पेन्शन योजना (UPS)", "UPS Benefit": "UPS लाभ", "Monthly Pension": "मासिक पेन्शन", "50% of last 12-month avg basic": "शेवटच्या 12 महिन्यांच्या सरासरी मूळ वेतनाच्या 50%", "Lump Sum at Retirement": "सेवानिवृत्तीच्या वेळी एकरकमी रक्कम", "1/10 of (Basic+DA) per 6m block": "प्रत्येक 6 महिन्यांसाठी (मूळ वेतन+DA) चा 1/10", "15/26 × Basic × Service (capped)": "15/26 × मूळ वेतन × सेवा वर्षे (कमाल मर्यादेसह)", "DA-linked Inflation Protection": "DA शी जोडलेले महागाई संरक्षण", "✓ Yes": "✓ होय", "Pension rises with DA revisions": "DA सुधारणांबरोबर पेन्शन वाढते", "Maharashtra Govt · Revised NPS": "महाराष्ट्र शासन · सुधारित NPS", "RNPS Benefit": "RNPS लाभ", "Assured Monthly Pension": "निश्चित मासिक पेन्शन", "Pension incl. Dearness Relief (at retirement)": "महागाई सवलतीसह पेन्शन (सेवानिवृत्तीच्या वेळी)", "Pension + DR @ estimated DA %": "पेन्शन + महागाई सवलत (अंदाजित DA % प्रमाणे)", "NPS Corpus Treatment": "NPS कॉर्पसची विभागणी", "60% deposited with Govt · 40% annuity (adjusted against pension) · no NPS lump sum": "60% शासनाकडे जमा · 40% ॲन्युइटी (पेन्शनमधून समायोजित) · NPS ची एकरकमी रक्कम नाही", "Retirement gratuity applies under RNPS": "RNPS अंतर्गत सेवानिवृत्ती उपदान लागू", "Family Pension": "कुटुंब निवृत्तीवेतन", "60% of admissible pension + dearness relief": "देय पेन्शनच्या 60% + महागाई सवलत", "📊 Visual Comparison": "📊 आलेखाद्वारे तुलना", "Lump Sum & Corpus": "एकरकमी रक्कम व कॉर्पस", "Pay Growth": "वेतन वाढ", "Cumulative (20 yrs)": "एकत्रित (20 वर्षे)", "Nominal vs Real Value": "नाममात्र विरुद्ध वास्तविक मूल्य", "NPS pension remains fixed; UPS pension grows annually with DA hikes.": "NPS पेन्शन स्थिर राहते; UPS पेन्शन DA वाढीबरोबर दरवर्षी वाढते.", "Nominal = future rupee amount · Real (PV) = equivalent purchasing power in today's rupees · Inflation-discounted using your entered rate.": "नाममात्र = भविष्यातील रुपयांतील रक्कम · वास्तविक (PV) = आजच्या रुपयांतील क्रयशक्ती · तुम्ही दिलेल्या महागाई दराने कमी केलेले मूल्य.", "Career & Pay Timeline": "सेवा व वेतन वेळरेषा", "Pay Progression Details": "वेतन प्रगतीचा तपशील", "Year": "वर्ष", "Event": "घटना", "Designation": "पदनाम", "Basic Pay (₹)": "मूळ वेतन (₹)", "Gross Pay (₹)": "एकूण वेतन (₹)", "Key Insights & Recommendations": "महत्त्वाचे निष्कर्ष व शिफारसी", "Disclaimer:": "अस्वीकरण:", "Projections are based on assumptions about future pay commissions, DA rates, and NPS returns. Actual benefits may vary. Future CPC fitment factors are estimated, not officially announced. Professor promotion is applied after completing specified years from joining, per UGC CAS norms. NPS corpus is market-linked. UPS availability depends on institution adoption. Consult your institution's finance cell and a certified financial advisor for official figures.": "भविष्यातील वेतन आयोग, DA दर आणि NPS परतावा याबाबतच्या गृहीतकांवर हे अंदाज आधारित आहेत. प्रत्यक्ष लाभ वेगळे असू शकतात. भविष्यातील आयोगांचे फिटमेंट फॅक्टर अंदाजित आहेत, अधिकृतपणे जाहीर झालेले नाहीत. UGC CAS नियमांनुसार, रुजू झाल्यापासून ठरावीक वर्षे पूर्ण झाल्यावर प्राध्यापक पदोन्नती गृहीत धरली आहे. NPS कॉर्पस बाजाराशी निगडित आहे. UPS ची उपलब्धता संस्थेने ती स्वीकारण्यावर अवलंबून आहे. अधिकृत आकडेवारीसाठी तुमच्या संस्थेच्या वित्त विभागाचा व प्रमाणित आर्थिक सल्लागाराचा सल्ला घ्या.", "← Recalculate": "← पुन्हा मोजा", "Higher Education Pension Calculator · UGC Pay Commission Reference Tool · 2025": "उच्च शिक्षण पेन्शन कॅल्क्युलेटर · UGC वेतन आयोग संदर्भ साधन · 2025", "UPS Option & Contribution Rates": "UPS पर्याय व अंशदान दर", "If you opt for UPS, the government contribution changes from the opt-in month. Enter the month you opt for UPS; before that date NPS rates apply.": "UPS निवडल्यास शासनाचे अंशदान निवडीच्या महिन्यापासून बदलते. UPS कोणत्या महिन्यापासून निवडता ते भरा; त्या तारखेपूर्वी NPS चे दर लागू राहतात.", "UPS Opt-in Date": "UPS निवडण्याची तारीख", "UPS contribution rates apply from this month. Default 1 April 2025 (or joining date if later).": "UPS चे अंशदान दर या महिन्यापासून लागू. डीफॉल्ट 1 एप्रिल 2025 (किंवा रुजू होण्याची तारीख, जी नंतर असेल ती).", "UPS Govt Contribution – Your Account (%)": "UPS शासन अंशदान – तुमच्या खात्यात (%)", "Credited to your individual corpus (matches your 10%)": "तुमच्या वैयक्तिक कॉर्पसमध्ये जमा (तुमच्या 10% इतके)", "UPS Govt Contribution – Common Pool (%)": "UPS शासन अंशदान – सामायिक पूल (%)", "Paid to the pool corpus – not credited to you": "पूल कॉर्पसमध्ये जमा – तुमच्या खात्यात नाही", "Particulars": "तपशील", "UPS (Central)": "UPS (केंद्र)", "Maharashtra RNPS / NPS": "महाराष्ट्र RNPS / NPS", "Employee contribution": "कर्मचारी अंशदान", "Government contribution": "शासन अंशदान", "Total contribution": "एकूण अंशदान", "Govt contribution to individual pension account": "वैयक्तिक पेन्शन खात्यात शासन अंशदान", "Additional govt contribution to common pool": "सामायिक पूलमध्ये अतिरिक्त शासन अंशदान", "Individual Corpus at Retirement (UPS)": "सेवानिवृत्तीच्या वेळी वैयक्तिक कॉर्पस (UPS)", "Govt Contribution to Common Pool": "सामायिक पूलमध्ये शासनाचे अंशदान", "Total paid by Govt into the pool corpus — not credited to you; it funds the assured pension": "शासनाने पूल कॉर्पसमध्ये भरलेली एकूण रक्कम — तुमच्या खात्यात जमा नाही; ती निश्चित पेन्शनसाठी वापरली जाते", "60% of pension drawn at time of death + dearness relief": "मृत्यूच्या वेळी मिळत असलेल्या पेन्शनच्या 60% + महागाई सवलत", "Retires on the last day of the month of turning 60 (born on the 1st: previous month-end)": "वयाची 60 वर्षे पूर्ण होणाऱ्या महिन्याच्या शेवटच्या दिवशी सेवानिवृत्ती (1 तारखेला जन्म असल्यास मागील महिन्याच्या शेवटी)", "Estimated fitment factors for future pay commissions (8th CPC expected ~2028, 9th ~2038, etc.). The 8th CPC is not implemented yet; a commission dated after your retirement is ignored.": "भविष्यातील वेतन आयोगांसाठी अंदाजित फिटमेंट फॅक्टर (8 वा आयोग अपेक्षित ~2028, 9 वा ~2038 इ.). 8 वा आयोग अद्याप लागू झालेला नाही; तुमच्या सेवानिवृत्तीनंतरचे वर्ष असलेला आयोग गृहीत धरला जात नाही.", "Current Basic Pay (₹) – optional": "सध्याचे मूळ वेतन (₹) – ऐच्छिक", "As per latest pay slip": "ताज्या वेतनचिठ्ठीनुसार", "If filled, future pay is projected from this figure instead of from joining": "भरल्यास पुढील वेतन रुजू झाल्यापासून न मोजता या आकड्यावरून मोजले जाते", "Annual Increment Date": "वार्षिक वेतनवाढीची तारीख", "1 July": "1 जुलै", "1 January": "1 जानेवारी", "An increment falling after your retirement date is not counted": "सेवानिवृत्तीनंतर येणारी वेतनवाढ मोजली जात नाही", "Gratuity Ceiling (₹)": "उपदान कमाल मर्यादा (₹)", "Central govt: ₹25 lakh (from 1 Jan 2024). State / aided colleges: enter the ceiling in your rules.": "केंद्र शासन: ₹25 लाख (1 जानेवारी 2024 पासून). राज्य / अनुदानित महाविद्यालये: तुमच्या नियमांतील मर्यादा भरा.", "¼ × (Basic+DA) × completed half-years (capped)": "¼ × (मूळ वेतन+DA) × पूर्ण सहामाही (कमाल मर्यादेसह)", "Consider Future Pay Commissions?": "भविष्यातील वेतन आयोग गणनेत धरायचे का?", "Yes – apply the commissions selected below": "होय – खाली निवडलेले आयोग लागू करा", "No – ignore all future commissions": "नाही – सर्व भविष्यातील आयोग वगळा", "If No, basic stays on the 7th CPC scale and DA keeps growing without any reset": "नाही निवडल्यास मूळ वेतन 7 व्या आयोगाच्या श्रेणीतच राहते आणि DA शून्य न होता वाढत राहतो", "Include 8th CPC?": "8 वा आयोग धरायचा का?", "Include 9th CPC?": "9 वा आयोग धरायचा का?", "Include 10th CPC?": "10 वा आयोग धरायचा का?", "Applied only if its year falls within your service": "त्याचे वर्ष तुमच्या सेवाकाळात येत असेल तरच लागू", "Yes": "होय", "No": "नाही", "↺ Reset to auto": "↺ आपोआप मूल्यावर परत", "Auto-filled from the last pay-commission reset + growth. Type any value to override it; clear the box or tap Reset to go back to auto.": "शेवटच्या वेतन आयोगानंतरच्या शून्यीकरण + वाढीवरून आपोआप भरले जाते. कोणतीही किंमत टाकून बदला; पुन्हा आपोआप हवे असल्यास रकाना रिकामा करा किंवा 'आपोआप मूल्यावर परत' दाबा."};
 const SKIP_SEL = '#careerTimeline,#payTable,#recommendations,#summaryChips,#winnerText,#winnerSub,#pvInsightText,#startingBasicHint,#upsPensionNote,#upsICNote,.lang-toggle,script,style';
 
 function applyLang() {
@@ -493,7 +535,7 @@ function computeDerived() {
   const joining = document.getElementById('joiningDate').value;
   if (!dob) return;
   const dobD = new Date(dob);
-  const retD = new Date(dobD); retD.setFullYear(retD.getFullYear() + 60);
+  const retD = retirementFromDob(dobD);
   document.getElementById('retirementDate').value = retD.toLocaleDateString(LOC(),{day:'2-digit',month:'long',year:'numeric'});
   if (joining) {
     const yrs = (retD - new Date(joining)) / (1000*60*60*24*365.25);
@@ -507,7 +549,7 @@ function computeDerived() {
     const cpc10y   = parseInt(document.getElementById('cpc10year').value || 2046);
 
     // Find latest CPC year that falls before or at retYear → that's the reset baseline
-    const allCpcs  = [2016, cpc8y, cpc9y, cpc10y].filter(y => y <= retYear);
+    const allCpcs  = [2016, ...(cpcOn(8) ? [cpc8y] : []), ...(cpcOn(9) ? [cpc9y] : []), ...(cpcOn(10) ? [cpc10y] : [])].filter(y => y <= retYear);
     const lastReset = allCpcs.length > 0 ? Math.max(...allCpcs) : 2016;
     const yearsFromReset = Math.max(0, retYear - lastReset);
     const projDA = Math.round(yearsFromReset * daG);
@@ -530,18 +572,13 @@ function switchChart(e, id) {
 // Track when user manually edits DA field — stop auto-overwriting it
 document.addEventListener('DOMContentLoaded', () => {
   const daField = document.getElementById('daAtRetirement');
-  daField.addEventListener('input', () => { daField.dataset.manuallyEdited = 'true'; });
-
-  // When user clears the field, re-enable auto-compute
-  daField.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (daField.value.length <= 1) {
-        delete daField.dataset.manuallyEdited;
-        computeDerived();
-      }
-    }
+  // Any typed value is a manual override; an empty box means "use the automatic value"
+  daField.addEventListener('input', () => {
+    if (daField.value === '') delete daField.dataset.manuallyEdited;
+    else daField.dataset.manuallyEdited = 'true';
   });
 
+  syncCpcToggles();
   // Re-run derived when CPC years change (they affect DA reset points)
   ['cpc8year','cpc9year','cpc10year','cpc8factor','cpc9factor','cpc10factor'].forEach(id => {
     const el = document.getElementById(id);
@@ -615,12 +652,16 @@ function calculate(noScroll) {
 
   const joinD = new Date(jv);
   const dobD  = new Date(dv);
-  const retD  = new Date(dobD); retD.setFullYear(retD.getFullYear()+60);
+  const retD  = retirementFromDob(dobD);
 
   const totalYrs = (retD-joinD)/(1000*60*60*24*365.25);
   const joinYear = joinD.getFullYear();
   const retYear  = retD.getFullYear();
   const todayY   = new Date().getFullYear();
+  const todayD   = new Date();
+  const anchorBasic = parseFloat(document.getElementById('currentBasic').value) || 0;   // actual basic from pay slip (optional)
+  const incMonth    = parseInt(document.getElementById('incMonth').value) || 7;          // annual increment month
+  const gratCap     = parseFloat(document.getElementById('gratuityCap').value) || 0;
 
   // ── Key policy cutoffs ──
   const CPC7_YEAR  = 2016;  // 7th CPC effective July 1, 2016
@@ -666,10 +707,10 @@ function calculate(noScroll) {
 
   // Future Pay Commissions list (only 8th, 9th, 10th — post 7th)
   const futureCpcs = [
-    {year:cpc8y,  factor:cpc8f,  name:'8th Pay Commission'},
-    {year:cpc9y,  factor:cpc9f,  name:'9th Pay Commission'},
-    {year:cpc10y, factor:cpc10f, name:'10th Pay Commission'}
-  ].filter(c => c.year >= joinYear && c.year <= retYear);
+    {n:8,  year:cpc8y,  factor:cpc8f,  name:'8th Pay Commission'},
+    {n:9,  year:cpc9y,  factor:cpc9f,  name:'9th Pay Commission'},
+    {n:10, year:cpc10y, factor:cpc10f, name:'10th Pay Commission'}
+  ].filter(c => cpcOn(c.n) && c.year >= joinYear && c.year <= retYear);
 
   // ── DA model ──
   // Rule: DA resets to ZERO at every Pay Commission implementation year.
@@ -681,9 +722,8 @@ function calculate(noScroll) {
   //
   // OVERRIDE: if user has manually typed a DA value for retirement year, we
   // use that for the retirement row but still simulate intermediate years normally.
-  const manualRetDA = document.getElementById('daAtRetirement').value !== ''
-    ? parseFloat(document.getElementById('daAtRetirement').value)
-    : null;
+  const manualRaw   = parseFloat(document.getElementById('daAtRetirement').value);
+  const manualRetDA = isNaN(manualRaw) ? null : manualRaw;
 
   // All CPC reset years (7th is always 2016, plus future CPCs in service)
   const allCpcResetYears = [CPC7_YEAR, ...futureCpcs.map(c => c.year)].sort((a,b)=>a-b);
@@ -714,6 +754,7 @@ function calculate(noScroll) {
   let payHistory = [];
   let curDesig = 'Assistant Professor';
   let curBasic = startBasic;
+  const yrBasic = {}, yrDA = {};
   let on7th    = !joinedUnder6th;   // true if already on 7th CPC
   let futureCpcFactor = 1;          // tracks 8th/9th/10th applied so far
   let dAssoc = false, dProf = false;
@@ -770,15 +811,20 @@ function calculate(noScroll) {
     });
 
     // ── Annual increment (3% per UGC) ──
-    if (evType === 'normal' && svc > 0) curBasic *= (1 + INCR);
+    // (an increment due after the retirement date, e.g. 1 July for a June retiree, is not counted)
+    if (evType === 'normal' && svc > 0 && !(y === retYear && new Date(y, incMonth - 1, 1) > retD)) curBasic *= (1 + INCR);
 
-    const da    = daForYear(y);
+    // Anchor to the actual current basic pay from the pay slip, if entered
+    if (anchorBasic > 0 && y === todayY && todayD <= retD) curBasic = anchorBasic;
+
+    const da    = (y === retYear && manualRetDA !== null) ? manualRetDA : daForYear(y);
+    yrBasic[y] = curBasic; yrDA[y] = da;
     const gross = curBasic * (1 + da / 100);
 
     // ── NPS corpus: year-by-year compounding with period-correct employer rate ──
     // Employer contribution: 10% before 2019, 14% from 2019
     const empR = y >= NPS14_YEAR ? empRnew : empRold;
-    const monthlyContrib = curBasic * (empPct + empR);
+    const monthlyContrib = curBasic * (1 + da / 100) * (empPct + empR);      // contributions are on Basic + DA
     // Grow existing corpus for 1 year, then add 12 months of contributions
     npsCorpusRunning *= (1 + npsRet);
     if (mRet > 0) {
@@ -789,14 +835,14 @@ function calculate(noScroll) {
     // UPS path: NPS govt rate until the opt-in month, UPS rates (10% own account + 8.5% pool) from then on
     const fracUps  = !upsInService ? 0 : (y < optY ? 0 : y > optY ? 1 : (12 - optM) / 12);
     const govtInd  = fracUps * upsGovtInd + (1 - fracUps) * empR;
-    const monthlyContribUps = curBasic * (empPct + govtInd);
+    const monthlyContribUps = curBasic * (1 + da / 100) * (empPct + govtInd);
     upsCorpusRunning *= (1 + npsRet);
     if (mRet > 0) {
       upsCorpusRunning += monthlyContribUps * (Math.pow(1 + mRet, 12) - 1) / mRet;
     } else {
       upsCorpusRunning += monthlyContribUps * 12;
     }
-    upsPoolPaid += curBasic * upsGovtPool * 12 * fracUps;
+    upsPoolPaid += curBasic * (1 + da / 100) * upsGovtPool * 12 * fracUps;
 
     const notable = evType !== 'normal' || y === joinYear || y === retYear || y % 5 === 0;
     if (notable) {
@@ -832,9 +878,33 @@ function calculate(noScroll) {
   const upsPension  = upsEligible ? Math.max(upsCalc, UPS_MIN) : 0;
   const sixBlocks   = Math.floor(totalYrs * 2);
   const upsLumpsum  = (1/10) * retBasic * (1 + retDA/100) * sixBlocks;
-  const upsGratuity = Math.min((15/26) * retBasic * Math.min(totalYrs, 33), 2000000);
+  // Retirement gratuity (CCS rules): ¼ × (Basic+DA) per completed six-monthly period (a fraction of 3+ months counts),
+  // max 16.5 × emoluments (33 periods), subject to the ceiling; needs 5 years of service.
+  const gratPeriods = totalYrs >= 5 ? Math.min(33, Math.floor((totalYrs * 12 + 3) / 6)) : 0;
+  const gratuityCCS = Math.min(0.25 * retBasic * (1 + retDA / 100) * gratPeriods, gratCap > 0 ? gratCap : Infinity);
+  const upsGratuity = gratuityCCS;
 
   // ── NPS final figures ──
+  // ── A present NPS corpus is already worth that today: project it FORWARD month by month
+  //    (past contributions are inside it, so they are not added again) ──
+  if (npsNow > 0 && todayD < retD) {
+    let cN = npsNow, cU = npsNow, pool = 0;
+    const optStart = new Date(optY, optM, 1);
+    let mth = new Date(todayD.getFullYear(), todayD.getMonth() + 1, 1);
+    while (mth <= retD) {
+      const yy = mth.getFullYear();
+      const bB = yrBasic[yy] !== undefined ? yrBasic[yy] : yrBasic[retYear];
+      const dd = yrDA[yy]    !== undefined ? yrDA[yy]    : yrDA[retYear];
+      const emol = bB * (1 + dd / 100);
+      const eR = yy >= NPS14_YEAR ? empRnew : empRold;
+      cN = cN * (1 + mRet) + emol * (empPct + eR);
+      const upsOn = upsInService && mth >= optStart;
+      cU = cU * (1 + mRet) + emol * (empPct + (upsOn ? upsGovtInd : eR));
+      if (upsOn) pool += emol * upsGovtPool;
+      mth = new Date(yy, mth.getMonth() + 1, 1);
+    }
+    npsCorpusRunning = cN; upsCorpusRunning = cU; upsPoolPaid = pool;
+  }
   const upsIC          = upsCorpusRunning;
   const upsIcWithdraw  = upsIC * 0.6;    // up to 60% of individual corpus (capped at benchmark corpus — not modelled)
   const upsIcToPool    = upsIC * 0.4;    // balance 40% moves to the pool corpus
@@ -844,7 +914,7 @@ function calculate(noScroll) {
   const npsAnnuityPension = (npsAnnuityCorpus * annRate) / 12;           // annuity only
   const npsFdIncome       = fdOn ? (npsLumpsum * fdRate) / 12 : 0;        // FD interest on lump sum
   const npsMonthlyPension = npsAnnuityPension + npsFdIncome;              // total monthly NPS income
-  const npsGratuity       = Math.min((15/26) * retBasic * Math.min(totalYrs, 33), 2000000);
+  const npsGratuity       = gratuityCCS;
 
   // ── Maharashtra RNPS ──
   // 20+ yrs service: 50% of last drawn basic (+ DA/dearness relief). 10–20 yrs: proportionate (service/20).
@@ -1115,8 +1185,8 @@ function calculate(noScroll) {
             `⚠️ UPS पेन्शनसाठी किमान 10 वर्षे सेवा आवश्यक — तुमची अपेक्षित ${totalYrs.toFixed(1)} वर्षे पात्र ठरत नाहीत.`),
     L(`<strong>UPS contribution:</strong> from ${optD.toLocaleDateString(LOC(),{month:'long',year:'numeric'})} the Govt pays ${((upsGovtInd+upsGovtPool)*100).toFixed(1)}% — only ${(upsGovtInd*100).toFixed(1)}% reaches your account, so your UPS individual corpus is <strong>${fmt(upsIC)}</strong> vs NPS corpus <strong>${fmt(npsTotalCorpus)}</strong>. In return you get the assured pension.`,
       `<strong>UPS अंशदान:</strong> ${optD.toLocaleDateString(LOC(),{month:'long',year:'numeric'})} पासून शासन ${((upsGovtInd+upsGovtPool)*100).toFixed(1)}% देते — त्यापैकी फक्त ${(upsGovtInd*100).toFixed(1)}% तुमच्या खात्यात जमा होते, त्यामुळे UPS वैयक्तिक कॉर्पस <strong>${fmt(upsIC)}</strong> तर NPS कॉर्पस <strong>${fmt(npsTotalCorpus)}</strong>. त्या बदल्यात तुम्हाला निश्चित पेन्शन मिळते.`),
-    L(`Gratuity ≈ ${fmt(upsGratuity)} — tax-exempt up to ₹20 lakh. NPS lump sum ${fmt(npsLumpsum)} — 60% is tax-free on withdrawal.`,
-      `उपदान ≈ ${fmt(upsGratuity)} — ₹20 लाखांपर्यंत करमुक्त. NPS एकरकमी ${fmt(npsLumpsum)} — काढताना 60% करमुक्त.`),
+    L(`Gratuity ≈ ${fmt(upsGratuity)} (¼ × (Basic+DA) × ${gratPeriods} half-years${gratCap>0 && upsGratuity>=gratCap?', capped at your ceiling':''}). NPS lump sum ${fmt(npsLumpsum)} — 60% is tax-free on withdrawal.`,
+      `उपदान ≈ ${fmt(upsGratuity)} (¼ × (मूळ वेतन+DA) × ${gratPeriods} सहामाही${gratCap>0 && upsGratuity>=gratCap?', तुमच्या कमाल मर्यादेपर्यंत':''}). NPS एकरकमी ${fmt(npsLumpsum)} — काढताना 60% करमुक्त.`),
   ].filter(Boolean);
 
   document.getElementById('recommendations').innerHTML = recs.map(r=>`<li>${r}</li>`).join('');
